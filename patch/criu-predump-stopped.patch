@@ -1,0 +1,45 @@
+From 3af61a6af0b67649cc4210ccda6491e1b71dea2d Mon Sep 17 00:00:00 2001
+From: Jordi Deu-Pons <jordi@jordeu.net>
+Date: Tue, 15 Dec 2026 06:49:07 +0100
+Subject: [PATCH] dump: pre-dump memory of stopped tasks
+
+pre_dump_one_task() returns early for a task in TASK_STOPPED, with
+"Stopped tasks are not supported". Its memory is then not pre-dumped,
+and all of it is written by the final dump instead, which defeats the
+point of the pre-dump.
+
+The check comes from a533820b7 (2013), when CRIU could not dump stopped
+tasks at all. 79d47a939 removed the same check from the final dump, and
+dump already seizes stopped tasks and stops them again on resume
+(compel_resume_task_sig() re-sends SIGSTOP for orig_st == STOPPED). The
+pre-dump goes through the same seize and resume path, so drop the check
+there too.
+
+Example: a 512 MiB task stopped with SIGSTOP, pre-dumped, 64 MiB
+dirtied, then dumped. Before: pre-dump 1 MiB, dump 517 MiB. After:
+pre-dump 517 MiB, dump 65 MiB; restore works and the memory matches.
+
+Signed-off-by: Jordi Deu-Pons <jordi@jordeu.net>
+---
+ criu/cr-dump.c | 5 -----
+ 1 file changed, 5 deletions(-)
+
+diff --git a/criu/cr-dump.c b/criu/cr-dump.c
+index aef7308..09ed879 100644
+--- a/criu/cr-dump.c
++++ b/criu/cr-dump.c
+@@ -1347,11 +1347,6 @@ static int pre_dump_one_task(struct pstree_item *item, InventoryEntry *parent_ie
+ 	if (ret)
+ 		goto err;
+ 
+-	if (item->pid->state == TASK_STOPPED) {
+-		pr_warn("Stopped tasks are not supported\n");
+-		return 0;
+-	}
+-
+ 	if (item->pid->state == TASK_DEAD)
+ 		return 0;
+ 
+-- 
+2.53.0
+
