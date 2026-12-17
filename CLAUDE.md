@@ -116,7 +116,7 @@ The project uses a sophisticated CMake build system that:
 - **CMakePresets.json**: Defines build presets for different configurations  
 - **dependencies/*.cmake**: Individual dependency build configurations
 - **macros/dependencies.cmake**: Macro for registering dependencies with license tracking
-- **patch/**: CRIU patches (static build, a ghost-file fallback when the filesystem can't hard-link, and an unsigned `PAGE_SIZE` and a `STATX_ATTR_MOUNT_ROOT` fallback on musl)
+- **patch/**: CRIU patches (static build, a ghost-file fallback when the filesystem can't hard-link, and an unsigned `PAGE_SIZE` and a `STATX_ATTR_MOUNT_ROOT` fallback on musl, and a pre-dump that also covers stopped tasks)
 - **jreleaser.yml**: Release configuration for GitHub releases
 
 ### Build Process Flow
