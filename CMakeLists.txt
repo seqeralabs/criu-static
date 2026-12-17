@@ -113,7 +113,7 @@ ExternalProject_Add(criu
             COMMAND patch -p1 -i ${CMAKE_SOURCE_DIR}/patch/criu-static-plugin.patch
             COMMAND patch -p1 -i ${CMAKE_SOURCE_DIR}/patch/criu-ghost-link-fallback.patch
             COMMAND patch -p1 -i ${CMAKE_SOURCE_DIR}/patch/criu-page-size-musl.patch
-            COMMAND patch -p1 -i ${CMAKE_SOURCE_DIR}/patch/criu-predump-stopped.patch
+            COMMAND patch -p1 -i ${CMAKE_SOURCE_DIR}/patch/criu-predump-stopped.patch && patch -p1 -i ${CMAKE_SOURCE_DIR}/patch/criu-predump-unfreeze-notify.patch
             COMMAND patch -p1 -i ${CMAKE_SOURCE_DIR}/patch/criu-statx-musl.patch
         CONFIGURE_COMMAND ""
         DOWNLOAD_DIR ${SOURCE_DOWNLOADS_DIR}

@@ -1,0 +1,92 @@
+From a3294c682084597f6cf82103dcfb055f15a5dc0d Mon Sep 17 00:00:00 2001
+From: Jordi Deu-Pons <jordi@jordeu.net>
+Date: Thu, 17 Dec 2026 07:45:50 +0100
+Subject: [PATCH] dump: notify pre-dump-unfreeze once the tasks run again
+
+cr_pre_dump_finish() thaws the tasks (pstree_switch_state(TASK_ALIVE))
+before it writes the pre-dumped pages. The caller cannot see that
+point: it only learns that the pre-dump is over when the request
+returns, after all pages are written.
+
+A caller that holds something back for the freeze (fusion-snapshot
+stops pipe writers with SIGSTOP so their pipes stay consistent) then
+keeps it held for the whole page write. For a 4 GiB task on a 1.3 GB/s
+disk that is ~3.2 s of pause instead of ~0.3 s.
+
+Run a new "pre-dump-unfreeze" action right after the tasks are thawed
+and before the page write, only when the freeze succeeded. In RPC mode
+it is a notify the client acks, so the client's callback runs before
+any page is written. A failed script is logged and does not fail the
+pre-dump. Scripts that ignore unknown CRTOOLS_SCRIPT_ACTION values are
+not affected.
+
+Signed-off-by: Jordi Deu-Pons <jordi@jordeu.net>
+---
+ Documentation/criu.txt        | 4 ++++
+ criu/action-scripts.c         | 1 +
+ criu/cr-dump.c                | 9 +++++++++
+ criu/include/action-scripts.h | 1 +
+ 4 files changed, 15 insertions(+)
+
+diff --git a/Documentation/criu.txt b/Documentation/criu.txt
+index 6b627ffdc..077db413f 100644
+--- a/Documentation/criu.txt
++++ b/Documentation/criu.txt
+@@ -127,6 +127,10 @@ not compatible with *--external* *dev*.
+         *post-dump*:::
+             run upon *dump* completion
+ 
++        *pre-dump-unfreeze*:::
++            run during *pre-dump*, once the tasks run again and before
++            their memory is written
++
+         *pre-restore*:::
+             run prior to beginning a *restore*
+ 
+diff --git a/criu/action-scripts.c b/criu/action-scripts.c
+index 6f7900186..e39946053 100644
+--- a/criu/action-scripts.c
++++ b/criu/action-scripts.c
+@@ -32,6 +32,7 @@ static const char *action_names[ACT_MAX] = {
+ 	[ACT_ORPHAN_PTS_MASTER] = "orphan-pts-master",
+ 	[ACT_STATUS_READY] = "status-ready",
+ 	[ACT_QUERY_EXT_FILES] = "query-ext-files",
++	[ACT_PRE_DUMP_UNFREEZE] = "pre-dump-unfreeze",
+ };
+ 
+ struct script {
+diff --git a/criu/cr-dump.c b/criu/cr-dump.c
+index 09ed87962..af665d208 100644
+--- a/criu/cr-dump.c
++++ b/criu/cr-dump.c
+@@ -1716,6 +1716,15 @@ static int cr_pre_dump_finish(int status, const InventoryEntry *parent_ie)
+ 		goto err;
+ 	}
+ 
++	/*
++	 * The tasks run again from here on, but their pages are still to
++	 * be written. Tell the caller, so it can resume whatever it held
++	 * for the freeze without waiting for the page write. A failed
++	 * script does not fail the pre-dump.
++	 */
++	if (run_scripts(ACT_PRE_DUMP_UNFREEZE))
++		pr_warn("pre-dump-unfreeze scripts failed, going on with the pre-dump\n");
++
+ 	pr_info("Pre-dumping tasks' memory\n");
+ 	for_each_pstree_item(item) {
+ 		struct parasite_ctl *ctl = dmpi(item)->parasite_ctl;
+diff --git a/criu/include/action-scripts.h b/criu/include/action-scripts.h
+index 6a331a32f..5c70cb872 100644
+--- a/criu/include/action-scripts.h
++++ b/criu/include/action-scripts.h
+@@ -18,6 +18,7 @@ enum script_actions {
+ 	ACT_ORPHAN_PTS_MASTER,
+ 	ACT_STATUS_READY,
+ 	ACT_QUERY_EXT_FILES,
++	ACT_PRE_DUMP_UNFREEZE,
+ 
+ 	ACT_MAX
+ };
+-- 
+2.53.0
+
