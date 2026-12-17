@@ -1,4 +1,4 @@
-From a3294c682084597f6cf82103dcfb055f15a5dc0d Mon Sep 17 00:00:00 2001
+From 1c9c465b8d3ed114288b558b210d89197a492cfe Mon Sep 17 00:00:00 2001
 From: Jordi Deu-Pons <jordi@jordeu.net>
 Date: Thu, 17 Dec 2026 07:45:50 +0100
 Subject: [PATCH] dump: notify pre-dump-unfreeze once the tasks run again
@@ -20,13 +20,18 @@ any page is written. A failed script is logged and does not fail the
 pre-dump. Scripts that ignore unknown CRTOOLS_SCRIPT_ACTION values are
 not affected.
 
+libcriu is stricter: when its notify callback returns non-zero,
+criu_pre_dump() fails, even though CRIU goes on and writes the images.
+A libcriu callback must return 0 for this action, and for any action
+it does not know.
+
 Signed-off-by: Jordi Deu-Pons <jordi@jordeu.net>
 ---
- Documentation/criu.txt        | 4 ++++
- criu/action-scripts.c         | 1 +
- criu/cr-dump.c                | 9 +++++++++
- criu/include/action-scripts.h | 1 +
- 4 files changed, 15 insertions(+)
+ Documentation/criu.txt        |  4 ++++
+ criu/action-scripts.c         |  1 +
+ criu/cr-dump.c                | 10 ++++++++++
+ criu/include/action-scripts.h |  1 +
+ 4 files changed, 16 insertions(+)
 
 diff --git a/Documentation/criu.txt b/Documentation/criu.txt
 index 6b627ffdc..077db413f 100644
@@ -56,10 +61,10 @@ index 6f7900186..e39946053 100644
  
  struct script {
 diff --git a/criu/cr-dump.c b/criu/cr-dump.c
-index 09ed87962..af665d208 100644
+index 09ed87962..396783d30 100644
 --- a/criu/cr-dump.c
 +++ b/criu/cr-dump.c
-@@ -1716,6 +1716,15 @@ static int cr_pre_dump_finish(int status, const InventoryEntry *parent_ie)
+@@ -1716,6 +1716,16 @@ static int cr_pre_dump_finish(int status, const InventoryEntry *parent_ie)
  		goto err;
  	}
  
@@ -67,7 +72,8 @@ index 09ed87962..af665d208 100644
 +	 * The tasks run again from here on, but their pages are still to
 +	 * be written. Tell the caller, so it can resume whatever it held
 +	 * for the freeze without waiting for the page write. A failed
-+	 * script does not fail the pre-dump.
++	 * script does not fail the pre-dump here, but libcriu still fails
++	 * the request when its notify callback returns non-zero.
 +	 */
 +	if (run_scripts(ACT_PRE_DUMP_UNFREEZE))
 +		pr_warn("pre-dump-unfreeze scripts failed, going on with the pre-dump\n");
